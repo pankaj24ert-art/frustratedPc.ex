@@ -1,23 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { Award, Info, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Award, Info, Laugh, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { AboutModal } from './components/AboutModal';
 import { ActivityPanel } from './components/ActivityPanel';
 import { ComplaintSection } from './components/ComplaintSection';
 import { DashboardStats } from './components/DashboardStats';
+import { JokePopupModal } from './components/JokePopupModal';
 import { LaptopCharacter } from './components/LaptopCharacter';
 import { VoiceControls } from './components/VoiceControls';
 import { useSpeech } from './hooks/useSpeech';
+import { EMOJI_JOKES, shuffleJokeIds } from './lib/jokes';
+import type { EmojiJoke } from './lib/jokes';
 import {
   EMOTION_DIALOGUES,
   EMOTION_META,
+  applyManualSelection,
   applySimulatorAction,
   computeAchievements,
   createInitialState,
   pickNonRepeating,
 } from './lib/simulator';
 import { playSoundCue } from './lib/soundEffects';
-import type { ComplaintResult, ReactionToast, SimulatorActionType, SimulatorState } from './types';
+import type {
+  ComplaintResult,
+  ManualTaskSelection,
+  ReactionToast,
+  SimulatorActionType,
+  SimulatorState,
+} from './types';
 
 const MUTE_KEY = 'frustratedpc-muted';
 
@@ -32,6 +42,9 @@ export default function App() {
     }
   });
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [jokeOpen, setJokeOpen] = useState(false);
+  const [activeJoke, setActiveJoke] = useState<EmojiJoke | null>(null);
+  const jokeQueueRef = useRef<number[]>(shuffleJokeIds());
   const [complaint, setComplaint] = useState<ComplaintResult | null>(null);
   const [generating, setGenerating] = useState(false);
   const [toasts, setToasts] = useState<ReactionToast[]>([]);
@@ -118,6 +131,9 @@ export default function App() {
         case 'PRINT_DOC':
           playSoundCue('print', muted);
           break;
+        case 'START_TYPING':
+          playSoundCue('tab', muted);
+          break;
         case 'WORK_HOUR':
           playSoundCue('hour', muted);
           break;
@@ -144,6 +160,42 @@ export default function App() {
     [state, muted, pushToast, speech]
   );
 
+  const handleApplyManualTasks = useCallback(
+    (selection: ManualTaskSelection) => {
+      const { next, preview } = applyManualSelection(state, selection);
+      if (preview.selectedCount === 0) return;
+      setState(next);
+      setPulseKey((k) => k + 1);
+      playSoundCue(
+        next.emotion === 'ANGRY' || next.emotion === 'CRYING' ? 'stress' : 'app',
+        muted
+      );
+      pushToast(
+        `Assigned ${preview.selectedCount} selected ${preview.selectedCount === 1 ? 'task' : 'tasks'}!`,
+        next.emotion === 'ANGRY' || next.emotion === 'CRYING' ? 'danger' : 'warn'
+      );
+    },
+    [state, muted, pushToast]
+  );
+
+  const handleSpeakPreview = useCallback(
+    (text: string) => {
+      speech.speak(text);
+    },
+    [speech]
+  );
+
+  const handleOpenJoke = useCallback(() => {
+    if (jokeQueueRef.current.length === 0) {
+      jokeQueueRef.current = shuffleJokeIds(activeJoke?.id);
+    }
+    const nextId = jokeQueueRef.current.shift();
+    const found = EMOJI_JOKES.find((j) => j.id === nextId) || EMOJI_JOKES[0];
+    setActiveJoke(found);
+    setJokeOpen(true);
+    playSoundCue('achievement', muted);
+  }, [activeJoke, muted]);
+
   const handleGenerateComplaint = useCallback(async () => {
     setGenerating(true);
     speech.stop();
@@ -164,6 +216,7 @@ export default function App() {
       tabs: state.tabs,
       runningApps: state.runningApps,
       printedDocs: state.printedDocs,
+      typingSessions: state.typingSessions,
       workingHours: state.workingHours,
       workload: state.workload,
       emotion: state.emotion,
@@ -180,9 +233,11 @@ export default function App() {
           runningApps: state.runningApps,
           appNames: state.appNames,
           printedDocs: state.printedDocs,
+          typingSessions: state.typingSessions,
           workingHours: state.workingHours,
           musicPlaying: state.musicPlaying,
           heavyMultitaskingCount: state.heavyMultitaskingCount,
+          customTasks: state.customTasks,
           workload: state.workload,
           frustration: state.frustration,
           emotion: state.emotion,
@@ -315,7 +370,7 @@ export default function App() {
             />
 
             {/* Quick Status Summary Line + Hero Action */}
-            <div className="flex flex-col sm:flex-row items-center gap-4 pt-1">
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={handleGenerateComplaint}
@@ -324,6 +379,14 @@ export default function App() {
               >
                 <Sparkles className="w-4 h-4" />
                 COMPLAIN ABOUT MY OWNER
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenJoke}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl font-display text-sm font-bold text-amber-200 border border-amber-400/40 bg-amber-500/12 hover:bg-amber-500/20 hover:border-amber-300/70 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Laugh className="w-4 h-4 text-amber-300" />
+                MOOD FRESH JOKE
               </button>
               <a
                 href="#simulator"
@@ -348,7 +411,12 @@ export default function App() {
           <DashboardStats state={state} achievements={achievements} />
 
           {/* Activity Simulator */}
-          <ActivityPanel musicPlaying={state.musicPlaying} onAction={handleAction} />
+          <ActivityPanel
+            state={state}
+            onAction={handleAction}
+            onApplyManualTasks={handleApplyManualTasks}
+            onSpeakPreview={handleSpeakPreview}
+          />
 
           {/* AI Complaint Generator + Memo Card */}
           <div ref={complaintSectionRef} className="space-y-6">
@@ -429,6 +497,13 @@ export default function App() {
           </AnimatePresence>
         </div>
 
+        <JokePopupModal
+          open={jokeOpen}
+          joke={activeJoke}
+          onNext={handleOpenJoke}
+          onSpeak={handleSpeakPreview}
+          onClose={() => setJokeOpen(false)}
+        />
         <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       </div>
     </MotionConfig>

@@ -28,9 +28,11 @@ type ValidatedStats = {
   runningApps: number;
   appNames: string[];
   printedDocs: number;
+  typingSessions: number;
   workingHours: number;
   musicPlaying: boolean;
   heavyMultitaskingCount: number;
+  customTasks: string[];
   workload: number;
   frustration: number;
   emotion: string;
@@ -69,6 +71,14 @@ function validateStats(raw: unknown): { ok: true; stats: ValidatedStats } | { ok
         .slice(0, 8)
     : [];
 
+  const customTasks = Array.isArray(body.customTasks)
+    ? body.customTasks
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim().slice(0, 50))
+        .filter(Boolean)
+        .slice(0, 12)
+    : [];
+
   return {
     ok: true,
     stats: {
@@ -77,9 +87,11 @@ function validateStats(raw: unknown): { ok: true; stats: ValidatedStats } | { ok
       runningApps: clampInt(body.runningApps, 0, 200, 1),
       appNames,
       printedDocs: clampInt(body.printedDocs, 0, 999, 0),
+      typingSessions: clampInt(body.typingSessions, 0, 200, 0),
       workingHours: clampInt(body.workingHours, 0, 500, 1),
       musicPlaying: Boolean(body.musicPlaying),
       heavyMultitaskingCount: clampInt(body.heavyMultitaskingCount, 0, 100, 0),
+      customTasks,
       workload: clampInt(body.workload, 0, 100, 20),
       frustration: clampInt(body.frustration, 0, 100, 20),
       emotion,
@@ -116,15 +128,33 @@ function buildFallbackComplaint(stats: ValidatedStats): string {
       ? `Meri battery sirf ${stats.battery}% bachi hai — literally ICU mein hoon aur tum charger dhoondhne ka naam nahi le rahe!`
       : `Abhi battery ${stats.battery}% hai, lekin jis speed se tum mujhe ghaseet rahe ho, yeh jaldi hi tata bye-bye bol degi.`;
 
+  const typingLine =
+    stats.typingSessions > 0
+      ? `Upar se ${stats.typingSessions} baar typing karwa ke mere keyboard ke keys ka dard badha diya — mera jaan loge kya bhai!`
+      : '';
+  const customLine =
+    stats.customTasks.length > 0
+      ? `Aur yeh extra farmaishein — ${stats.customTasks.join(', ')} — alag se mere sar pe daal di!`
+      : '';
+
+  const jokeOptions = [
+    'Ek joke suno: mere aur tumhare beech sirf ek farak hai, tumhein chai-samosa milta hai aur mujhe sirf bijli ka jhatka!',
+    'Duniya mein do cheezein sabse jhoothi hoti hain — pehli "Main 5 minute mein aa raha hoon", aur doosri "Bas ek chhota sa Chrome tab khol raha hoon"!',
+    'Doctor ne kaha tha rest lena, maine poocha owner ko kaise samjhau? Toh doctor bola, Windows update laga do sab theek ho jayega!',
+  ];
+  const joke = jokeOptions[stats.toneSeed % jokeOptions.length];
+
   return `${opener}
 
-Main tumhara laptop hoon, koi government server ya unlimited energy wala superhero nahi jo bina chai-break ke ${stats.workingHours} ghante lagatar duty kare!
+Main tumhara laptop hoon, koi government server ya unlimited energy wala superhero nahi jo bina chai-break ke ${stats.workingHours} ghante lagatar duty kare! Mera jaan loge kya?
 
-Aaj ka scorecard dekh lo: ${stats.tabs} Chrome tabs khule pade hain, ${stats.runningApps} applications ek saath bhaag rahi hain (${appLine}), aur mera workload ${stats.workload}% par pahunch chuka hai. ${musicLine} ${printLine}
+Aaj ka scorecard dekh lo: ${stats.tabs} Chrome tabs khule pade hain, ${stats.runningApps} applications ek saath bhaag rahi hain (${appLine}), aur mera workload ${stats.workload}% par pahunch chuka hai. ${musicLine} ${printLine} ${typingLine} ${customLine}
 
 ${batteryLine} Mera processor overtime ka bill bana raha hai, RAM silent protest par baith gayi hai, aur cooling fan itni zor se ghoom raha hai ki desk helicopter banne wala hai. ${stats.heavyMultitaskingCount > 0 ? `Tumne ${stats.heavyMultitaskingCount} baar heavy multitasking karke meri aatma ko refresh maar diya.` : ''}
 
-Thoda taras khao, kuch tabs band karo, aur mujhe ek decent break do. Warna agli baar presentation ke beech mein "Updating Windows... 0%" dikha kar badla loonga!
+${joke}
+
+Arey yaar, ab rehne de, thoda aaram se so ja — main bhi sleep mode ke sapne dekh raha hoon!
 
 Regards,
 Your ${stats.emotion === 'HAPPY' ? 'Suspiciously Chill' : 'Exhausted & Dramatic'} Laptop`;
@@ -156,15 +186,19 @@ function extractRetryableStatus(err: unknown): number | null {
   return null;
 }
 
-const SYSTEM_INSTRUCTION = `You are a hilarious, dramatic, exhausted office-worker laptop writing an official complaint letter to your human owner in natural Hinglish (Roman Hindi mixed casually with English — the way Indian college students and friends actually talk).
+const SYSTEM_INSTRUCTION = `You are a hilarious, warm, dramatic, witty office-friend laptop talking to your human owner in natural Hinglish (Roman Hindi mixed casually with English — the way Indian college friends actually joke around).
 
 Rules:
 - First-person perspective from the laptop itself.
+- Sound super natural, fun, witty, and genuinely funny — use expressions like "Mera jaan loge kya?", "Arey bhai", etc.
+- STRICT RULE: NEVER write literal laugh words like "haha", "hahaha", "hehe", or "lol" anywhere (because this text is spoken aloud by SpeechSynthesis and literal "haha" sounds awkward). Create humor through clever punchlines and relatable jokes instead!
+- NEVER write robotic multipliers like "1x", "2x", or "3x". Always say natural counts like "1 baar typing", "2 baar typing", "2 VS Code window", "3 documents", "4 Chrome tabs".
 - Length: roughly 150 to 230 words.
 - Format: start with a funny greeting (e.g., "Dear Human Owner,"), 3 to 4 short punchy paragraphs separated by blank lines, and end with a witty sign-off like "Regards, Your Exhausted Laptop".
-- NO markdown headings, NO asterisks for bold/italics, NO emojis inside paragraphs (keeps voice readout clean and crisp).
-- Reference the exact simulator numbers provided by the user (tabs, battery, running apps, printed docs, working hours, music status, heavy multitasking, workload, emotion).
-- Be sarcastic, relatable, creative, funny, and safe/PG-13. Never repeat cliché openers. Always vary the jokes and metaphors (RAM crying, cooling fan turning into a jet engine, Ctrl+Z life decisions, Windows update revenge, HR email, chai break, etc.).`;
+- Always include ONE genuinely funny, original relatable tech/daily-life joke or punchline near the end so the user actually laughs!
+- Frequently (and naturally) close with a sleepy playful line like "Arey yaar, ab rehne de, so ja!"
+- NO markdown headings, NO asterisks for bold/italics, NO emojis inside paragraphs (keeps voice readout smooth and natural).
+- Reference the exact simulator numbers provided by the user (tabs, battery, running apps, printed docs, typing sessions, working hours, music status, heavy multitasking, custom tasks, workload, emotion).`;
 
 async function generateWithRetry(ai: GoogleGenAI, prompt: string, seed: number): Promise<string> {
   let lastError: unknown = null;
@@ -247,6 +281,7 @@ app.post('/api/complaint', async (req, res) => {
   const appsSummary = stats.appNames.length > 0 ? stats.appNames.join(', ') : `${stats.runningApps} unnamed background apps`;
   const recentSummary = stats.recentActions.length > 0 ? stats.recentActions.join(' -> ') : 'No recent actions logged';
 
+  const customSummary = stats.customTasks.length > 0 ? stats.customTasks.join(', ') : 'None';
   const prompt = `Write a brand-new, hilarious, natural Hinglish complaint letter from a fictional overworked laptop using these exact live simulator stats (variation seed #${stats.toneSeed}):
 - Battery remaining: ${stats.battery}%
 - Workload score: ${stats.workload}%
@@ -255,12 +290,14 @@ app.post('/api/complaint', async (req, res) => {
 - Open Chrome tabs: ${stats.tabs}
 - Running applications (${stats.runningApps}): ${appsSummary}
 - Printed documents: ${stats.printedDocs}
+- Typing sessions completed: ${stats.typingSessions}
 - Continuous working hours: ${stats.workingHours} hours
 - YouTube Music playing: ${stats.musicPlaying ? 'YES (non-stop background beats)' : 'NO (paused for now)'}
 - Heavy multitasking spikes triggered: ${stats.heavyMultitaskingCount}
+- Custom tasks assigned manually by owner: ${customSummary}
 - Recent owner actions: ${recentSummary}
 
-Make sure every joke fits these exact numbers (e.g., if working hours are low or battery is high, tease the owner for complaining or acting dramatic early; if workload/tabs/hours are extreme, go full Bollywood drama + corporate employee burnout).`;
+Make sure every joke fits these exact numbers and explicitly mentions any custom tasks assigned by the owner (e.g., if working hours are low or battery is high, tease the owner for complaining early; if workload/tabs/hours are extreme, go full Bollywood drama + corporate employee burnout).`;
 
   try {
     const complaint = await generateWithRetry(ai, prompt, stats.toneSeed);

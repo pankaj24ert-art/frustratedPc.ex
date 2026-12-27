@@ -107,6 +107,8 @@ export function DashboardStats({ state, achievements }: DashboardStatsProps) {
         <div className="text-xs font-mono text-slate-400 tabular-nums">
           Emotion: <span style={{ color: emotionMeta.accentHex }}>{emotionMeta.label}</span>
           <span className="mx-2 text-slate-600">·</span>
+          Typing: <span className="text-slate-200">{state.typingSessions}</span>
+          <span className="mx-2 text-slate-600">·</span>
           Actions: <span className="text-slate-200">{state.totalActions}</span>
         </div>
       </div>

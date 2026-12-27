@@ -15,10 +15,22 @@ export type SimulatorActionType =
   | 'RUN_VSCODE'
   | 'TOGGLE_MUSIC'
   | 'PRINT_DOC'
+  | 'START_TYPING'
   | 'WORK_HOUR'
   | 'HEAVY_MULTITASK'
   | 'REST'
   | 'RESET';
+
+export interface ManualTaskSelection {
+  chromeTabs: number;
+  runVsCode: number;
+  playMusic: boolean;
+  printDocs: number;
+  startTyping: number;
+  workHours: number;
+  heavyMultitask: boolean;
+  customTasks: string[];
+}
 
 export interface Achievement {
   id: string;
@@ -33,9 +45,11 @@ export interface SimulatorState {
   runningApps: number;
   appNames: string[];
   printedDocs: number;
+  typingSessions: number;
   workingHours: number;
   musicPlaying: boolean;
   heavyMultitaskingCount: number;
+  customTasks: string[];
   workload: number;
   frustration: number;
   emotion: Emotion;
@@ -58,6 +72,7 @@ export interface ComplaintResult {
     tabs: number;
     runningApps: number;
     printedDocs: number;
+    typingSessions: number;
     workingHours: number;
     workload: number;
     emotion: Emotion;
