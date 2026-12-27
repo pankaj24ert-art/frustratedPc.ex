@@ -1,0 +1,6 @@
+{
+  "name": "FrustratedPC.exe",
+  "description": "I'm Your Laptop, Not Your Employee! An interactive AI-powered frustrated laptop simulator with animated expressions, Hinglish reactions, Gemini-generated complaint letters, and voice output.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
